@@ -5,6 +5,7 @@ import { Podium, RoundResults, Standings } from '../components/Ranking.jsx';
 import { fmtClock, fmtSeconds } from '../lib/format.js';
 import Avatar from '../components/Avatar.jsx';
 import TargetCard from '../components/TargetCard.jsx';
+import { SandboxDock } from './Sandbox.jsx';
 import { buildResultsCsv } from '../../shared/csv.js';
 
 const STATUS = { searching: 'Procurando', found: 'Encontrou', waiting: 'Próxima rodada', lobby: 'No lobby' };
@@ -12,6 +13,7 @@ const STATUS = { searching: 'Procurando', found: 'Encontrou', waiting: 'Próxima
 function inviteUrl(code) { return `${window.location.origin}${window.location.pathname}#/entrar/${code}`; }
 
 function QrFull({ code, count, onClose }) {
+  useEffect(() => { const esc = (e) => { if (e.key === 'Escape') onClose(); }; window.addEventListener('keydown', esc); return () => window.removeEventListener('keydown', esc); }, [onClose]);
   return (
     <div className="dh-qrfull" role="dialog" aria-modal="true" aria-label="QR Code para entrar">
       <button type="button" className="dh-btn ghost" onClick={onClose}><X size={18} /> Fechar</button>
@@ -157,13 +159,19 @@ function Finished({ v, game }) {
 export default function Host({ game, timer }) {
   const v = game.view;
   if (!v) return <main className="dh-stage"><p className="dh-muted">Carregando sessão…</p></main>;
-  if (v.phase === 'lobby') return <HostLobby v={v} game={game} />;
-  if (v.phase === 'question') return <Question v={v} timer={timer} host />;
-  if (v.phase === 'countdown') return <Countdown v={v} timer={timer} host />;
-  if (v.phase === 'playing' || v.phase === 'paused') return <Round v={v} game={game} timer={timer} />;
-  if (v.phase === 'roundEnd') return <RoundEnd v={v} game={game} />;
-  if (v.phase === 'finished') return <Finished v={v} game={game} />;
-  return null;
+  let body = null;
+  if (v.phase === 'lobby') body = <HostLobby v={v} game={game} />;
+  else if (v.phase === 'question') body = <Question v={v} timer={timer} host />;
+  else if (v.phase === 'countdown') body = <Countdown v={v} timer={timer} host />;
+  else if (v.phase === 'playing' || v.phase === 'paused') body = <Round v={v} game={game} timer={timer} />;
+  else if (v.phase === 'roundEnd') body = <RoundEnd v={v} game={game} />;
+  else if (v.phase === 'finished') body = <Finished v={v} game={game} />;
+  return (
+    <>
+      {body}
+      {v.sandbox && <SandboxDock v={v} game={game} />}
+    </>
+  );
 }
 
 export function Question({ v, timer, host }) {

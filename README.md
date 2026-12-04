@@ -1,4 +1,4 @@
-# Drive Hunt GED — v1.6
+# Drive Hunt GED — v1.7
 
 Jogo educacional multiplayer de Gestão Eletrônica de Documentos. O professor cria a partida (PIN + link + QR Code), os alunos entram pelo celular e disputam de **1 a 10 rodadas** na mesma sessão (10 por padrão), localizando um documento-alvo **navegando manualmente** pelas pastas de uma empresa fictícia (não existe busca). Cada partida sorteia um conjunto diferente de documentos e apresenta desafios em formato de **situação-problema**, com contexto de trabalho e pistas de classificação.
 
@@ -16,8 +16,8 @@ Jogo educacional multiplayer de Gestão Eletrônica de Documentos. O professor c
 - **Temas:** Lavanda, Oceano, Menta, Pôr do sol e Noite (botão de acessibilidade no topo), com visual suave e vidro fosco na barra; funciona junto com alto contraste e tamanho de texto.
 - **Servidor é a autoridade:** tempo, validação do alvo, pontos e ranking. O cliente nunca recebe qual arquivo é o alvo; só envia o id do arquivo aberto.
 
-## Bots para testes (pacote separado)
-Os bots **não rodam no servidor**: ficam no pacote `ged-bots`, que você executa no Termux. Eles entram na sala pelo PIN como jogadores comuns, então o jogo não precisa de nenhuma configuração extra e não gasta memória do servidor. Veja o `README.md` do `ged-bots`.
+## Modo teste com bots (sandbox)
+Na tela inicial há o botão **Modo teste com bots**: ele cria uma sala de teste com jogadores simulados no próprio servidor. Você controla a partida como professor e acompanha o que cada bot está fazendo, sem precisar de ninguém de verdade. Dá para ajustar a quantidade de bots (0 a 40), a velocidade, o perfil (Equilibrada, Turma comum, Só especialistas, Só iniciantes ou Caótica) e o avanço automático de nível. Outras pessoas também podem entrar pelo PIN e jogar junto com os bots. O botão **Relatório de simulação** roda uma partida inteira de 10 níveis em segundos (relógio virtual) e mostra tempos, erros e dificuldade por nível. No terminal, o mesmo relatório sai com `npm run simular -- 20 7 turma`.
 
 ## Executar localmente
 ```bash
@@ -32,10 +32,11 @@ Para testar com celulares na mesma rede, abra `http://IP-DO-COMPUTADOR:3000` (o 
 
 ## Estrutura
 ```
-server/  engine.js (regras, rodadas, pontos) · tree.js (árvores por nível) · sockets.js (Socket.IO, autenticação, limites) · store.js (persistência) · index.js
+server/  engine.js (regras, rodadas, pontos) · tree.js (árvores por nível) · sockets.js (Socket.IO, autenticação, limites) · bots.js (modo teste com bots) · simulate.js (relatório de simulação) · parsePoints.js (tabela de pontos por variável de ambiente) · store.js (persistência) · index.js
 shared/  constants.js (níveis, pontuação, dicas educativas) · csv.js (exportação)
 src/     App.jsx · pages/ (Home, Host, Player) · components/ · hooks/useGame.js · services/socket.js
-tests/   engine.test.mjs · sockets.test.mjs · extras.test.mjs · images.test.mjs
+scripts/ simular.mjs (relatório de simulação no terminal) · e2e.mjs (teste de ponta a ponta no servidor real)
+tests/   engine.test.mjs · sockets.test.mjs · bots.test.mjs · parsePoints.test.mjs · extras.test.mjs · images.test.mjs
 ```
 
 ## Hospedagem (Render / qualquer Node com WebSocket)
@@ -45,6 +46,13 @@ tests/   engine.test.mjs · sockets.test.mjs · extras.test.mjs · images.test.m
 - **Limitações do plano free do Render:** o serviço dorme após ~15 min sem tráfego e o disco é efêmero (as sessões se perdem ao dormir/redeploy). Para aulas, abra o site alguns minutos antes; para persistência real use plano pago com disco montado em `DATA_DIR`. Banco externo (Postgres/Redis) **não** está implementado: o `store.js` é o ponto de troca.
 - Instância única: o estado vive em um processo. Para escalar horizontalmente seria necessário Redis adapter + banco.
 - Front em outro domínio: defina `CLIENT_ORIGIN` e aponte o cliente ao servidor (hoje ele usa a mesma origem).
+
+## Novidades da v1.7
+- Modo teste com bots ligado de ponta a ponta: botão na tela inicial, painel do professor com o que cada bot está fazendo, relatório de simulação no navegador e no terminal (`npm run simular`), bots entram, jogam, desistem e voltam após reinício.
+- **Correção de pontuação:** sem `PONTOS_POR_COLOCACAO` definida, todo mundo ganhava 100 pontos por rodada, não importando a colocação (a tabela virava `[0]`); agora o padrão 1000/900/800/700/600 vale de verdade.
+- Pausar agora funciona também durante a leitura da situação e a contagem, congelando o cronômetro; antes só funcionava durante a busca.
+- Bot que desiste no meio da rodada não trava mais a rodada até o tempo limite: ele sai da lista de esperados e continua na sala para o próximo nível.
+- Testes: 48 testes (`npm test`), todos passando, mais o teste de ponta a ponta `scripts/e2e.mjs` no servidor real.
 
 ## Novidades da v1.6
 - Configurações do anfitrião: de 1 a 10 rodadas, tempo de leitura ajustável (5–60 s) e tempo de busca fixo opcional (15–600 s), mantendo o tempo progressivo anterior quando o campo fica vazio.
@@ -60,5 +68,5 @@ tests/   engine.test.mjs · sockets.test.mjs · extras.test.mjs · images.test.m
 Identidade vinculada ao socket (token do professor/jogador nunca vem do payload após a autenticação), comparação de tokens em tempo constante, validação de tipo/tamanho de todo evento, limite de eventos por socket, limite de tentativas inválidas de PIN/retomada e de criação de salas por IP, isolamento por sala, uma conclusão por jogador por nível, bloqueio de pontos retroativos.
 
 ## O que foi testado
-`npm test` (43 testes nesta versão: 39 passaram; os 4 testes de bots/sandbox que falham também falham no ZIP original v1.5 e não foram introduzidos por estas alterações).
-**Ainda não verificado:** a busca real no Openverse (o ambiente de teste não tem internet; o código foi testado com respostas simuladas e os endpoints de miniatura/Wikimedia seguem a documentação pública dos provedores, que pode mudar ou limitar requisições); execução com o pacote real `socket.io` e o build Vite (ambiente sem acesso à internet; use `npm install`, `npm test` e `npm run build` no seu ambiente), visual dos ícones reais e de QR Code legível por câmera, publicação na internet.
+`npm test` (48 testes, todos passando, incluindo o modo teste com bots, a pausa durante a leitura e a desistência de bot no meio da rodada). `npm run simular` gera o relatório de 10 níveis no terminal. `scripts/e2e.mjs` testa o servidor de verdade (com o pacote real `socket.io`): cria uma sala de teste, entra um humano, pausa e retoma durante a leitura, abre documento errado e depois o alvo, confere pontos e ranking e avança de nível — rode com o servidor no ar (`PORT=3100 node scripts/e2e.mjs`). O build Vite (`npm run build`) e o `/health` com `buildReady: true` foram verificados em produção local.
+**Ainda não verificado:** a busca real no Openverse (o ambiente de teste não tem internet; o código foi testado com respostas simuladas e os endpoints de miniatura/Wikimedia seguem a documentação pública dos provedores, que pode mudar ou limitar requisições); visual dos ícones reais e de QR Code legível por câmera de celular, teste em celular de verdade, publicação na internet (Render).

@@ -3,7 +3,7 @@ import { Bucket, KeyedLimiter } from './ratelimit.js';
 
 const str = (v, max = 64) => (typeof v === 'string' && v.length <= max ? v : '');
 
-export function registerSockets(io, engine, { store, trustProxy = false, log = console } = {}) {
+export function registerSockets(io, engine, { store, trustProxy = false, log = console, bots = null } = {}) {
   const sockets = new Map(); // socket.id -> socket (somente os já vinculados a uma sala)
   const byRoom = new Map();  // code -> Set<socket.id>
   const failedJoin = new KeyedLimiter(12, 5 * 60 * 1000);
@@ -32,7 +32,9 @@ export function registerSockets(io, engine, { store, trustProxy = false, log = c
   function sendView(socket, room) {
     const d = socket.data;
     if (d.role === 'host') {
-      socket.emit('state', engine.hostView(room));
+      const view = engine.hostView(room);
+      if (room.sandbox && bots) view.sandbox = bots.info(room); // painel dos bots, só para o professor
+      socket.emit('state', view);
     } else {
       const p = room.players.find((x) => x.id === d.playerId);
       if (!p || p.removed) { socket.emit('kicked'); unbind(socket); return; }
@@ -84,7 +86,55 @@ export function registerSockets(io, engine, { store, trustProxy = false, log = c
       const r = engine.resumeHost(code, token);
       if (!r.ok) return answer(ack, r);
       bind(socket, { role: 'host', code: r.room.code, token });
-      answer(ack, { ok: true, code: r.room.code, view: engine.hostView(r.room) });
+      const view = engine.hostView(r.room);
+      if (r.room.sandbox && bots) view.sandbox = bots.info(r.room);
+      answer(ack, { ok: true, code: r.room.code, view });
+    });
+
+    // ---- Modo teste com bots (sandbox) ----
+    on('sandbox:create', (p, ack) => {
+      if (!bots) return answer(ack, { ok: false, error: 'O modo teste com bots está desativado.', code: 'disabled' });
+      if (!createLimit.take(ipOf(socket))) return answer(ack, { ok: false, error: 'Muitas salas criadas deste endereço. Aguarde alguns minutos.', code: 'rate' });
+      const r = engine.createRoom({ sandbox: true });
+      if (!r.ok) return answer(ack, r);
+      const room = r.room;
+      const cfg = bots.config(room);
+      const speed = Number(p.speed);
+      cfg.speed = Number.isFinite(speed) ? Math.max(0.25, Math.min(16, speed)) : 1;
+      cfg.autoAdvance = p.autoAdvance === undefined ? true : Boolean(p.autoAdvance);
+      if (typeof p.mix === 'string' && p.mix) cfg.mix = p.mix;
+      bots.addBots(room, Math.max(0, Math.floor(Number(p.bots) || 0)), { mix: cfg.mix });
+      bind(socket, { role: 'host', code: room.code, token: r.hostToken });
+      const view = engine.hostView(room);
+      view.sandbox = bots.info(room);
+      answer(ack, { ok: true, code: room.code, hostToken: r.hostToken, view });
+    });
+
+    on('sandbox:action', (p, ack) => {
+      const h = hostOf(socket);
+      const room = h ? engine.getRoom(h.code) : null;
+      if (!h || !bots || !room || !room.sandbox) return answer(ack, { ok: false, error: 'Ação restrita ao apresentador da sala de teste.', code: 'auth' });
+      const action = str(p.action, 24);
+      const arg = (p.arg && typeof p.arg === 'object' && !Array.isArray(p.arg)) ? p.arg : {};
+      if (action === 'add') {
+        const r = bots.addBots(room, Math.max(0, Math.floor(Number(arg.n) || 1)), { skill: typeof arg.skill === 'string' ? arg.skill : null });
+        if (r.error && !r.added.length) return answer(ack, { ok: false, error: r.error });
+        return answer(ack, { ok: true, added: r.added.length });
+      }
+      if (action === 'clear') return answer(ack, { ok: true, removed: bots.clear(room) });
+      if (action === 'speed') {
+        const v = Number(arg.value);
+        if (!Number.isFinite(v)) return answer(ack, { ok: false, error: 'Velocidade inválida.' });
+        bots.config(room).speed = Math.max(0.25, Math.min(16, v));
+        engine.onChange(room);
+        return answer(ack, { ok: true, speed: bots.config(room).speed });
+      }
+      if (action === 'auto') {
+        bots.config(room).autoAdvance = Boolean(arg.value);
+        engine.onChange(room);
+        return answer(ack, { ok: true, autoAdvance: bots.config(room).autoAdvance });
+      }
+      return answer(ack, { ok: false, error: 'Ação desconhecida.' });
     });
 
     on('host:action', (p, ack) => {

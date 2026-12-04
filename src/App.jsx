@@ -38,7 +38,7 @@ export default function App() {
   } else if (sess && !view) {
     body = <main className="dh-stage center"><p className="dh-muted">Restaurando sua sessão…</p></main>;
   } else {
-    body = <Home connected={game.connected} presetCode={preset} error={err} onClearPreset={() => { window.history.replaceState(null, '', window.location.pathname); setPreset(''); }} onCreate={game.createRoom} onJoin={join} />;
+    body = <Home connected={game.connected} presetCode={preset} error={err} onClearPreset={() => { window.history.replaceState(null, '', window.location.pathname); setPreset(''); }} onCreate={game.createRoom} onJoin={join} onCreateSandbox={game.createSandbox} />;
   }
 
   return (

@@ -157,3 +157,50 @@ test('CSV de resultados: cabeçalho, separador ; , BOM e proteção contra fórm
   assert.ok(lines[1].includes('1000;700'), 'pontos por nível');
   assert.ok(lines[2].includes('900;;'), 'nível não jogado fica vazio');
 });
+
+test('desistir da rodada libera quem falta (não trava aguardando quem saiu)', () => {
+  let t = 1000000;
+  const e = new GameEngine({ now: () => t });
+  const { room, hostToken } = e.createRoom({});
+  const { player: a, token: ta } = e.joinRoom(room.code, 'Ana');
+  const { player: b } = e.joinRoom(room.code, 'Beto');
+  e.host(room.code, hostToken, 'start');
+  t += 20000; e.tick();
+  t += 3100; e.tick();
+  assert.equal(room.phase, 'playing');
+  const tree = e.trees.get(`${room.code}:${room.level}`);
+  e.openDoc(room.code, a.id, ta, tree.targetId);
+  assert.equal(room.phase, 'playing', 'ainda falta o Beto');
+  assert.equal(e.forfeit(room.code, b.id).ok, true);
+  assert.equal(room.phase, 'roundEnd', 'a rodada termina sem esperar quem desistiu');
+  assert.equal(room.round.results.length, 1);
+  assert.equal(e.standings(room).find((s) => s.nick === 'Beto').total, 0, 'quem não conclui não pontua');
+});
+
+test('bot que desiste libera a rodada; continua na sala para o próximo nível', () => {
+  let t = 1000000;
+  const e = new GameEngine({ now: () => t });
+  const runner = new BotRunner(e, { now: () => t });
+  const { room, hostToken } = e.createRoom({ sandbox: true });
+  runner.addBots(room, 1, { skill: 'average' });
+  const { player: human, token: ht } = e.joinRoom(room.code, 'Humano');
+  e.host(room.code, hostToken, 'start');
+  t += 20000; e.tick(); runner.tick();
+  t += 3100; e.tick(); runner.tick();
+  assert.equal(room.phase, 'playing');
+  // Força a desistência: plano esvaziado com quits (o plano real é sorteado).
+  const bot = room.players.find((p) => p.isBot);
+  const st = runner.state.get(`${room.code}:${bot.id}`);
+  assert.ok(st, 'bot tem plano');
+  st.plan = { events: [], quits: true };
+  st.idx = 0;
+  runner.tick();
+  assert.equal(runner.info(room).bots[0].status, 'lost', 'painel mostra Desistiu');
+  assert.ok(!room.round.participants.includes(bot.id), 'bot saiu da lista de esperados');
+  const tree = e.trees.get(`${room.code}:${room.level}`);
+  e.openDoc(room.code, human.id, ht, tree.targetId);
+  assert.equal(room.phase, 'roundEnd', 'a rodada termina sem esperar o bot');
+  e.host(room.code, hostToken, 'next');
+  assert.equal(room.level, 2);
+  assert.ok(room.round.participants.includes(bot.id), 'bot volta a jogar no próximo nível');
+});
