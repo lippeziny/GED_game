@@ -55,7 +55,16 @@ export function useGame() {
   const openDoc = useCallback((fileId) => emitAck('doc:open', { fileId }), []);
   const leave = useCallback(() => { session.clear(); setSess(null); setView(null); setTree(null); setEnded(null); socket.disconnect(); socket.connect(); }, []);
 
-  return { connected, attempts, sess, view, tree, stamp, notice, ended, toast, createRoom, join, hostAction, openDoc, leave };
+  // Modo teste com bots (sandbox): cria a sala de teste e controla os bots.
+  const createSandbox = useCallback(async (params) => {
+    const r = await emitAck('sandbox:create', params || {});
+    if (!r.ok) { toast(r.error); return r; }
+    const s = { role: 'host', code: r.code, hostToken: r.hostToken }; session.save(s); setSess(s); stamp.current = performance.now(); setView(r.view); setEnded(null);
+    return r;
+  }, [toast]);
+  const sandboxAction = useCallback(async (action, arg) => { const r = await emitAck('sandbox:action', { action, arg }); if (!r.ok) toast(r.error); return r; }, [toast]);
+
+  return { connected, attempts, sess, view, tree, stamp, notice, ended, toast, createRoom, join, hostAction, openDoc, leave, createSandbox, sandboxAction };
 }
 
 // Cronômetro local ancorado no instante oficial enviado pelo servidor.

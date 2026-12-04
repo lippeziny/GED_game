@@ -10,11 +10,11 @@
 
 ## Salas e convite
 - [ ] Criar uma sala gera um código de seis caracteres.
-- [ ] O link compartilhado contém `#/sala/CODIGO` e abre a tela de entrada.
+- [ ] O link compartilhado contém `#/entrar/CODIGO` (o formato `#/sala/CODIGO` também é aceito) e abre a tela de entrada.
 - [ ] O botão **QR em tela cheia** abre um QR que pode ser lido pelo celular.
 - [ ] Em computador, a apresentação ocupa a tela inteira e fecha por Esc ou pelo botão Fechar.
 - [ ] Em celular, o QR e os controles cabem na tela sem rolagem horizontal.
-- [ ] Pelo menos duas pessoas conseguem entrar e marcar Pronto.
+- [ ] Pelo menos duas pessoas conseguem entrar e aguardar no lobby até o professor iniciar (não há botão "Pronto": entrar já é estar pronto).
 - [ ] O anfitrião consegue escolher de 1 a 10 rodadas antes de iniciar.
 - [ ] O anfitrião consegue configurar a leitura da situação entre 5 e 60 segundos.
 - [ ] O anfitrião consegue definir um tempo de procura entre 15 e 600 segundos ou deixar o padrão progressivo.
@@ -43,4 +43,4 @@
 - [ ] Depois de cada rodada, o cartão do documento mostra “Onde estava: …”.
 - [ ] Na tela final, **Baixar resultados (CSV)** gera um arquivo que abre no Excel com acentos corretos.
 - [ ] Remover um jogador que ainda não achou, quando todos os outros já acharam, encerra a rodada.
-- [ ] Com os bots do Termux (`ged-bots`): eles aparecem no lobby, jogam a rodada e o placar atualiza.
+- [ ] Com o **Modo teste com bots** (botão na tela inicial): os bots aparecem no lobby, jogam a rodada, o painel do professor mostra o que cada um está fazendo e o placar atualiza. O **Relatório de simulação** roda 10 níveis e mostra tempos, erros e dificuldade por nível.

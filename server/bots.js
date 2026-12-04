@@ -238,7 +238,12 @@ export class BotRunner {
         if (res.ok && res.correct) { st.status = 'found'; visible = true; break; }
         visible = true;
       }
-      if (st.idx >= st.plan.events.length && st.plan.quits && st.status !== 'found') st.status = 'lost';
+      if (st.idx >= st.plan.events.length && st.plan.quits && st.status !== 'found' && st.status !== 'lost') {
+        st.status = 'lost';
+        // Desistiu: sai da lista de esperados da rodada (continua na sala para as próximas).
+        this.engine.forfeit(room.code, p.id);
+        visible = true;
+      }
     }
     // Notifica o painel quando algo mudou (no máximo ~2× por segundo para não sobrecarregar).
     if (visible) this.dirty.add(room.code);

@@ -57,13 +57,14 @@ export class GameEngine {
   }
 
   // ---------- Sessões ----------
-  createRoom() {
+  createRoom({ sandbox = false, seed = null } = {}) {
     if (this.rooms.size >= this.maxRooms) return fail('Limite de salas do servidor atingido. Tente novamente em alguns minutos.', 'capacity');
     let code;
     do { code = String(crypto.randomInt(0, 10 ** PIN_LEN)).padStart(PIN_LEN, '0'); } while (this.rooms.has(code));
     const t = this.now();
     const room = {
-      code, hostToken: secret(), seed: crypto.randomInt(1, 2 ** 30), phase: 'lobby', level: 0,
+      code, hostToken: secret(), seed: Number.isInteger(seed) && seed >= 1 ? seed : crypto.randomInt(1, 2 ** 30),
+      sandbox: Boolean(sandbox), phase: 'lobby', level: 0,
       settings: { ...DEFAULT_SETTINGS }, roundStartPlaces: {},
       locked: false, lateJoin: true, showRanking: false, createdAt: t, lastActivity: t, closedAt: null,
       players: [], round: null, history: {}, seq: 0,
@@ -86,7 +87,7 @@ export class GameEngine {
   _player(room, id) { return room.players.find((p) => p.id === id && !p.removed) || null; }
   _active(room) { return room.players.filter((p) => !p.removed); }
 
-  joinRoom(code, rawNick, rawAvatar) {
+  joinRoom(code, rawNick, rawAvatar, { bot = false, skill = null } = {}) {
     const room = this.getRoom(code);
     if (!room || room.phase === 'closed') return fail('Sala não encontrada. Confira o PIN.', 'not_found');
     const n = normalizeNick(rawNick);
@@ -100,6 +101,7 @@ export class GameEngine {
     if (this._active(room).some((p) => p.key === n.key)) return fail('Este apelido já está em uso nesta sala. Escolha outro.', 'duplicate');
     const player = {
       id: crypto.randomUUID(), token: secret(), nick: n.nick, key: n.key, online: true,
+      isBot: Boolean(bot), skill: typeof skill === 'string' && skill ? skill : null,
       joinedAt: this.now(), order: room.players.length, eligibleFrom: room.phase === 'lobby' ? 1 : room.level + 1,
       total: 0, totalMs: 0, results: [], wrong: {}, wrongIds: {}, removed: false,
       avatar: av.avatar, av: av.avatar ? crypto.createHash('sha1').update(av.avatar).digest('hex').slice(0, 8) : null,
@@ -171,7 +173,10 @@ export class GameEngine {
       }
       const idle = t - room.lastActivity;
       const anyOnline = room.players.some((p) => p.online);
-      if ((room.phase === 'closed' && t - room.closedAt > 10 * 60 * 1000) || (!anyOnline && idle > 6 * 3600 * 1000)) {
+      const anyHumanOnline = room.players.some((p) => !p.isBot && p.online);
+      // Sala de teste só com bots: some após 1 h sem atividade de gente de verdade.
+      const sandboxIdle = room.sandbox && !anyHumanOnline && idle > 3600 * 1000;
+      if ((room.phase === 'closed' && t - room.closedAt > 10 * 60 * 1000) || (!anyOnline && idle > 6 * 3600 * 1000) || sandboxIdle) {
         this.rooms.delete(room.code);
         for (const k of [...this.trees.keys()]) if (k.startsWith(`${room.code}:`)) this.trees.delete(k);
         this.onChange(null, room.code);
@@ -225,13 +230,24 @@ export class GameEngine {
   }
 
   _pause(room) {
-    if (room.phase !== 'playing') return fail('Só é possível pausar durante a rodada.');
-    room.phase = 'paused'; room.round.pausedAt = this.now(); this._touch(room); return { ok: true };
+    if (!['question', 'countdown', 'playing'].includes(room.phase)) return fail('Só é possível pausar durante a rodada.');
+    const r = room.round; const t = this.now();
+    r.pausedPhase = room.phase;
+    if (room.phase === 'question') r.pausedQuestionMs = Math.max(0, r.questionEndsAt - t);
+    else if (room.phase === 'countdown') r.pausedCountdownMs = Math.max(0, r.countdownEndsAt - t);
+    else r.pausedAt = t;
+    room.phase = 'paused';
+    this._touch(room); return { ok: true };
   }
 
   _resume(room) {
     if (room.phase !== 'paused') return fail('A partida não está pausada.');
-    const r = room.round; r.pausedTotal += this.now() - r.pausedAt; r.pausedAt = null; room.phase = 'playing';
+    const r = room.round; const t = this.now();
+    if (r.pausedPhase === 'question') r.questionEndsAt = t + (r.pausedQuestionMs ?? 0);
+    else if (r.pausedPhase === 'countdown') r.countdownEndsAt = t + (r.pausedCountdownMs ?? 0);
+    else { r.pausedTotal += t - r.pausedAt; r.pausedAt = null; }
+    room.phase = r.pausedPhase || 'playing';
+    r.pausedPhase = null;
     this._touch(room); return { ok: true };
   }
 
@@ -295,6 +311,27 @@ export class GameEngine {
     return { ok: true, kickedId: p.id };
   }
 
+  // Quem desiste da rodada (bot que abandonou a busca) deixa de ser esperado,
+  // mas continua na sala para as próximas rodadas. Sem isso, a rodada ficava
+  // presa até o tempo limite aguardando quem nunca vai concluir.
+  forfeit(code, playerId) {
+    const room = this.getRoom(code);
+    if (!room) return fail('Sala não encontrada.', 'not_found');
+    const p = this._player(room, String(playerId));
+    if (!p) return fail('Participante não encontrado.');
+    const r = room.round;
+    if (r && !r.endedAt && r.participants.includes(p.id)) {
+      r.participants = r.participants.filter((id) => id !== p.id);
+      const live = ['playing', 'paused'].includes(room.phase);
+      if (live && r.participants.length && r.participants.every((id) => r.results.some((x) => x.playerId === id))) {
+        this._finishRound(room, 'todos');
+        return { ok: true };
+      }
+    }
+    this._touch(room);
+    return { ok: true };
+  }
+
   _close(room) {
     room.phase = 'closed'; room.closedAt = this.now(); this._touch(room); return { ok: true };
   }
@@ -352,7 +389,7 @@ export class GameEngine {
     // Pontos (tempo + erros) → menos erros → menor tempo total → ordem de entrada
     const list = this._active(room).slice().sort((a, b) => b.total - a.total || errs(a) - errs(b) || (a.totalMs - b.totalMs) || a.order - b.order);
     return list.map((p, i) => ({
-      pos: i + 1, id: p.id, nick: p.nick, av: p.av, total: p.total, totalMs: p.totalMs, errors: errs(p), levelsDone: p.results.length, online: p.online,
+      pos: i + 1, id: p.id, nick: p.nick, av: p.av, total: p.total, totalMs: p.totalMs, errors: errs(p), levelsDone: p.results.length, online: p.online, bot: Boolean(p.isBot),
       last: p.results.find((x) => x.level === room.level) || null,
     }));
   }
@@ -389,7 +426,7 @@ export class GameEngine {
     const inRound = r && r.participants.includes(player.id);
     const ended = ['roundEnd', 'finished'].includes(room.phase);
     return {
-      ...v, role: 'player',
+      ...v, role: 'player', sandbox: Boolean(room.sandbox),
       me: { id: player.id, nick: player.nick, av: player.av, total: player.total, totalMs: player.totalMs, errors: r && r.level === room.level ? (player.wrong[r.level] || 0) : 0, totalErrors: me?.errors ?? 0, pos: me?.pos ?? null, levelsDone: player.results.length, eligible: Boolean(inRound), waitingNext: !inRound && room.phase !== 'lobby' && room.phase !== 'finished', result: mine ? { ...mine } : null },
       challenge: ['question', 'countdown', 'playing', 'paused', 'roundEnd'].includes(room.phase) ? this._challenge(room, ended) : null,
       progress: r ? { found: r.results.length, of: r.participants.length } : null,
@@ -397,7 +434,7 @@ export class GameEngine {
       standings: ended ? this._standingsWithMovement(room) : room.showRanking ? st : st.filter((s) => s.id === player.id),
       tip: ended && r ? TIPS[r.level - 1] : null,
       endReason: ended && r ? r.endReason : null,
-      names: room.phase === 'lobby' ? this._active(room).map((p) => ({ id: p.id, nick: p.nick, av: p.av, online: p.online })) : undefined,
+      names: room.phase === 'lobby' ? this._active(room).map((p) => ({ id: p.id, nick: p.nick, av: p.av, online: p.online, bot: Boolean(p.isBot) })) : undefined,
     };
   }
 
@@ -408,7 +445,7 @@ export class GameEngine {
       const inRound = r && r.participants.includes(p.id);
       let status = 'lobby';
       if (r && ['question', 'countdown', 'playing', 'paused', 'roundEnd'].includes(room.phase)) status = res ? 'found' : inRound ? 'searching' : 'waiting';
-      return { id: p.id, nick: p.nick, av: p.av, online: p.online, status, total: p.total, totalMs: p.totalMs, wrong: r ? (p.wrong[r.level] || 0) : 0, result: res ? { ...res } : null };
+      return { id: p.id, nick: p.nick, av: p.av, online: p.online, bot: Boolean(p.isBot), status, total: p.total, totalMs: p.totalMs, wrong: r ? (p.wrong[r.level] || 0) : 0, result: res ? { ...res } : null };
     });
     return {
       ...v, role: 'host', players,

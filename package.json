@@ -1,13 +1,14 @@
 {
   "name": "drive-hunt-ged",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "concurrently -k \"vite --host 0.0.0.0\" \"node --watch server/index.js\"",
     "build": "vite build",
     "start": "node server/index.js",
-    "check": "node --check server/index.js && node --check server/engine.js && node --check server/sockets.js",
+    "simular": "node scripts/simular.mjs",
+    "check": "node --check server/index.js && node --check server/engine.js && node --check server/sockets.js && node --check server/bots.js && node --check server/simulate.js && node --check server/tree.js && node --check server/store.js && node --check server/images.js && node --check server/ratelimit.js",
     "test": "node --test tests/*.test.mjs"
   },
   "dependencies": {

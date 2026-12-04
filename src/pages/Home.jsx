@@ -1,17 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
-import { Camera, ChevronRight, FolderOpen, Monitor } from 'lucide-react';
+import { Camera, ChevronRight, FlaskConical, FolderOpen, Monitor } from 'lucide-react';
 import AvatarPicker from '../components/AvatarPicker.jsx';
+import { SandboxSetup } from './Sandbox.jsx';
 
 const PIN_ERRORS = ['not_found', 'full', 'locked', 'started', 'finished'];
 const NICK_ERRORS = ['nick', 'duplicate'];
 
-export default function Home({ connected, presetCode, onClearPreset, onCreate, onJoin, error }) {
+export default function Home({ connected, presetCode, onClearPreset, onCreate, onJoin, onCreateSandbox, error }) {
   const [code, setCode] = useState(presetCode || '');
   const [nick, setNick] = useState(() => { try { return localStorage.getItem('drive-hunt-ged.nick') || ''; } catch { return ''; } });
   const [avatar, setAvatar] = useState(() => { try { return localStorage.getItem('drive-hunt-ged.avatar') || ''; } catch { return ''; } });
   const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [sandbox, setSandbox] = useState(false);
   const pinRef = useRef(null); const nickRef = useRef(null);
   const fromLink = Boolean(presetCode) && code === presetCode;
 
@@ -68,6 +70,8 @@ export default function Home({ connected, presetCode, onClearPreset, onCreate, o
 
       <div className="dh-or"><span>é professor?</span></div>
       <button type="button" className="dh-btn ghost full" onClick={create} disabled={!connected || creating}><Monitor size={18} aria-hidden="true" /> {creating ? 'Criando…' : 'Criar partida'}</button>
+      <button type="button" className="dh-btn ghost full" onClick={() => setSandbox(true)} disabled={!connected}><FlaskConical size={18} aria-hidden="true" /> Modo teste com bots</button>
+      {sandbox && <SandboxSetup connected={connected} onCreate={onCreateSandbox} onClose={() => setSandbox(false)} />}
       {picking && <AvatarPicker onClose={() => setPicking(false)} onPick={(url) => { setAvatar(url); try { localStorage.setItem('drive-hunt-ged.avatar', url); } catch { /* ignore */ } setPicking(false); }} />}
     </main>
   );
