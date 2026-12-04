@@ -12,7 +12,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const results = [];
 const check = (name, ok, extra = '') => { results.push([ok ? 'OK  ' : 'FALHOU', name, extra]); console.log(`${ok ? 'OK  ' : 'FALHOU'} ${name} ${extra}`); };
 const ackable = (socket) => (ev, payload = {}) => new Promise((res) => socket.emit(ev, payload, (r) => res(r)));
-function firstFile(node) { for (const c of node.c || []) { if (c.id) return c; const f = firstFile(c); if (f) return f; } return null; }
+function firstNonTarget(node, targetId) { for (const c of node.c || []) { if (c.id && c.id !== targetId) return c; if (!c.id) { const f = firstNonTarget(c, targetId); if (f) return f; } } return null; }
 function findByName(node, name) { for (const c of node.c || []) { if (c.id && c.n === name) return c; if (!c.id) { const f = findByName(c, name); if (f) return f; } } return null; }
 
 {
@@ -63,13 +63,13 @@ let guard = 0;
 while (lastState?.phase !== 'playing' && guard++ < 60) { await sleep(500); }
 check('busca começa', lastState?.phase === 'playing', `phase=${lastState?.phase}`);
 await sleep(500);
-// humano abre um arquivo errado primeiro
-const wrong = humanTree ? firstFile(humanTree.root) : null;
+// humano abre um arquivo errado primeiro (qualquer arquivo que não seja o alvo)
 const targetName = lastState?.challenge?.fileName;
 const target = humanTree && targetName ? findByName(humanTree.root, targetName) : null;
+const wrong = humanTree && target ? firstNonTarget(humanTree.root, target.id) : null;
 check('professor vê o nome do documento-alvo', Boolean(targetName), targetName || '');
-check('alvo existe na árvore do jogador', Boolean(target) && target.id !== wrong?.id, target ? target.n : 'não achado');
-if (wrong && target && wrong.id !== target.id) {
+check('alvo existe na árvore do jogador', Boolean(target), target ? target.n : 'não achado');
+if (wrong && target) {
   const r = await hcall('doc:open', { fileId: wrong.id });
   check('abrir documento errado não conclui e conta erro', r.ok === true && r.correct === false && r.errors === 1, `errors=${r.errors}`);
   const ok = await hcall('doc:open', { fileId: target.id });
@@ -99,9 +99,40 @@ const sp = await call('sandbox:action', { action: 'speed', arg: { value: 99 } })
 check('velocidade 99 é limitada a 16', sp.ok === true && sp.speed === 16, `speed=${sp.speed}`);
 check("velocidade 'x' é recusada", (await call('sandbox:action', { action: 'speed', arg: { value: 'x' } })).ok === false);
 
+// busca de imagens real (Openverse) e miniatura via proxy
+const imgs = await fetch(`${BASE}/api/imagens?q=gato`).then((r) => r.json());
+check('busca de imagens retorna resultados reais do Openverse', imgs.ok === true && (imgs.results?.length ?? 0) >= 1, `n=${imgs.results?.length}`);
+if (imgs.results?.length) {
+  const t = await fetch(`${BASE}${imgs.results[0].src}`);
+  check('miniatura da imagem é servida pelo proxy', t.status === 200 && (t.headers.get('content-type') || '').startsWith('image/'), t.headers.get('content-type') || '');
+}
+
+// sair da sala: um jogador entra, sai e o apelido é liberado; fechar a sala avisa todos
+const leaver = io(BASE, { transports: ['websocket'] });
+await new Promise((r) => leaver.on('connect', r));
+const lcall = ackable(leaver);
+const lj = await lcall('player:join', { code, nick: 'Saindo' });
+check('jogador extra entra para testar a saída', lj.ok === true, lj.error || '');
+await sleep(300);
+check('professor vê 5 participantes antes da saída', (lastState?.count?.total ?? 0) === 5, `total=${lastState?.count?.total}`);
+const left = await lcall('player:leave');
+check('player:leave ok', left.ok === true, left.error || '');
+await sleep(300);
+check('professor vê 4 participantes após a saída', (lastState?.count?.total ?? 0) === 4, `total=${lastState?.count?.total}`);
+const rejoin = await lcall('player:join', { code, nick: 'Saindo' });
+check('apelido liberado: pode entrar de novo', rejoin.ok === true, rejoin.error || '');
+let closedCode = null;
+human.on('closed', (c) => { closedCode = c; });
+await sleep(200);
+const closed = await call('host:action', { action: 'close' });
+check('professor encerra a sala', closed.ok === true, closed.error || '');
+await sleep(300);
+check("jogador recebe 'closed' com o PIN da sala", closedCode === code, `closed=${closedCode}`);
+check('reentrar na sala fechada é recusado', (await lcall('player:join', { code, nick: 'Outro' })).code === 'not_found');
+
 console.log('\n--- resumo ---');
 const failed = results.filter(([s]) => s.startsWith('FALHOU'));
 console.log(`${results.length - failed.length}/${results.length} verificações passaram`);
 if (failed.length) { console.log('FALHAS:'); failed.forEach(([_, n, e]) => console.log(' -', n, e)); }
-host.disconnect(); human.disconnect();
+host.disconnect(); human.disconnect(); leaver.disconnect();
 process.exit(failed.length ? 1 : 0);

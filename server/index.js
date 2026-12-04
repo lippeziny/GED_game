@@ -50,7 +50,7 @@ setInterval(() => { engine.tick(); botRunner.tick(); }, 250).unref();
 setInterval(() => { if ([...engine.rooms.values()].some((r) => r.phase === 'playing')) store.schedule(() => engine.serialize()); }, 5000).unref();
 
 // ---- Foto do jogador e busca de imagens ----
-const imageProviders = String(process.env.IMAGENS_PROVEDORES || 'openverse').split(',').map((x) => x.trim()).filter(Boolean);
+const imageProviders = String(process.env.IMAGENS_PROVEDORES || 'openverse,wikimedia').split(',').map((x) => x.trim()).filter(Boolean);
 const searchOn = process.env.IMAGENS_BUSCA !== 'off';
 const searchLimit = new KeyedLimiter(40, 10 * 60 * 1000);
 const thumbLimit = new KeyedLimiter(400, 10 * 60 * 1000);

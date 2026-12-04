@@ -28,7 +28,12 @@ export function useGame() {
     const onDisc = () => setConnected(false);
     const onState = (v) => { stamp.current = performance.now(); setView(v); };
     const onTree = (t) => setTree(t);
-    const onEnd = (kind) => () => { setEnded(kind); session.clear(); setSess(null); };
+    const onEnd = (kind) => (code) => {
+      // O 'closed' carrega o PIN da sala encerrada: se já estamos em outra sala
+      // (ex.: o professor criou uma nova partida logo após encerrar), ignore.
+      if (code && sessRef.current && sessRef.current.code !== code) return;
+      setEnded(kind); session.clear(); setSess(null);
+    };
     const onAttempt = (n) => setAttempts(n);
     const closed = onEnd('closed'); const kicked = onEnd('kicked');
     socket.on('connect', onConnect); socket.on('disconnect', onDisc); socket.on('state', onState); socket.on('tree', onTree);
@@ -53,7 +58,19 @@ export function useGame() {
 
   const hostAction = useCallback(async (action, arg) => { const r = await emitAck('host:action', { action, arg }); if (!r.ok) toast(r.error); return r; }, [toast]);
   const openDoc = useCallback((fileId) => emitAck('doc:open', { fileId }), []);
-  const leave = useCallback(() => { session.clear(); setSess(null); setView(null); setTree(null); setEnded(null); socket.disconnect(); socket.connect(); }, []);
+  // Sair da sala: avisa o servidor (o jogador é removido e a rodada é liberada)
+  // e volta ao início sem derrubar a conexão — dá para criar outra partida na hora.
+  const leave = useCallback(async () => {
+    const s = sessRef.current;
+    if (s?.role === 'player') { try { await emitAck('player:leave'); } catch { /* sair localmente mesmo sem resposta */ } }
+    session.clear(); setSess(null); setView(null); setTree(null); setEnded(null);
+  }, []);
+  // Encerrar a sala atual e criar outra em seguida (professor, tela final).
+  const newGame = useCallback(async () => {
+    await hostAction('close');
+    await leave();
+    return createRoom();
+  }, [hostAction, leave, createRoom]);
 
   // Modo teste com bots (sandbox): cria a sala de teste e controla os bots.
   const createSandbox = useCallback(async (params) => {
@@ -64,7 +81,7 @@ export function useGame() {
   }, [toast]);
   const sandboxAction = useCallback(async (action, arg) => { const r = await emitAck('sandbox:action', { action, arg }); if (!r.ok) toast(r.error); return r; }, [toast]);
 
-  return { connected, attempts, sess, view, tree, stamp, notice, ended, toast, createRoom, join, hostAction, openDoc, leave, createSandbox, sandboxAction };
+  return { connected, attempts, sess, view, tree, stamp, notice, ended, toast, createRoom, join, hostAction, openDoc, leave, newGame, createSandbox, sandboxAction };
 }
 
 // Cronômetro local ancorado no instante oficial enviado pelo servidor.

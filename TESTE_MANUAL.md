@@ -34,6 +34,14 @@
 - [ ] Alto contraste, redução de animações e botões maiores funcionam.
 - [ ] A interface é utilizável em tela de celular e computador.
 
+## Novidades v1.8
+- [ ] Na tela inicial, o tema AMOLED (fundo preto) é o padrão e o tema Fosco claro está na lista de temas; trocar de tema muda as cores e a escolha é lembrada ao voltar.
+- [ ] Buscar uma foto de perfil por palavra (ex.: "gato") mostra miniaturas de verdade; se o Openverse falhar, o Wikimedia aparece como reserva.
+- [ ] O jogador vê o botão **Sair da sala** no lobby, na leitura, na busca e no resultado da rodada; ao sair, some da lista e a rodada não fica presa esperando por ele.
+- [ ] O professor vê **Encerrar sala** no lobby e **Criar nova partida** no pódio final.
+- [ ] O jogador vê o PIN e o botão **Copiar link da sala** no lobby; o professor tem **Copiar PIN** no lobby.
+- [ ] O botão **Como jogar** na tela inicial abre o painel com as regras.
+
 ## Novidades v1.6
 - [ ] Após cada rodada, anfitrião e jogadores veem sempre o placar geral acumulado, mesmo que o ranking não estivesse exibido durante a busca.
 - [ ] O placar anima a entrada das linhas e mostra setas/quantidade de posições subidas ou descidas.

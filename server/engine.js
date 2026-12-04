@@ -293,22 +293,39 @@ export class GameEngine {
     return { ok: true, settings: { ...room.settings } };
   }
 
-  _kick(room, playerId) {
-    const p = this._player(room, String(playerId));
-    if (!p) return fail('Participante não encontrado.');
-    p.removed = true; p.online = false;
+  // Quem sai (expulso ou por vontade própria) deixa de ser esperado na rodada:
+  // a rodada não pode ficar presa aguardando um jogador que não vai concluir.
+  _removeParticipant(room, p) {
     const r = room.round;
-    // Quem é removido deixa de ser esperado: a rodada não pode ficar presa aguardando um jogador que saiu.
     if (r && !r.endedAt && r.participants.includes(p.id)) {
       r.participants = r.participants.filter((id) => id !== p.id);
       const live = ['playing', 'paused'].includes(room.phase);
       if (live && r.participants.length && r.participants.every((id) => r.results.some((x) => x.playerId === id))) {
         this._finishRound(room, 'todos');
-        return { ok: true, kickedId: p.id };
+        return;
       }
     }
     this._touch(room);
+  }
+
+  _kick(room, playerId) {
+    const p = this._player(room, String(playerId));
+    if (!p) return fail('Participante não encontrado.');
+    p.removed = true; p.online = false;
+    this._removeParticipant(room, p);
     return { ok: true, kickedId: p.id };
+  }
+
+  // Saída voluntária do jogador: sai da sala (pode voltar com o mesmo apelido,
+  // mas a sessão antiga não é restaurada) e libera a rodada, como na expulsão.
+  leaveRoom(code, playerId, token) {
+    const room = this.getRoom(code);
+    if (!room) return fail('Sala não encontrada.', 'not_found');
+    const p = this._player(room, String(playerId));
+    if (!p || !safeEqual(p.token, token)) return fail('Sessão inválida.', 'auth');
+    p.removed = true; p.online = false;
+    this._removeParticipant(room, p);
+    return { ok: true };
   }
 
   // Quem desiste da rodada (bot que abandonou a busca) deixa de ser esperado,

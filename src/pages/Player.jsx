@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, CircleAlert, Clock, Hourglass, Info, LogOut, Trophy } from 'lucide-react';
+import { Check, CircleAlert, Clock, Copy, Hourglass, Info, LogOut, Trophy } from 'lucide-react';
 import Explorer from '../components/Explorer.jsx';
 import PreviewPane from '../components/DocViewer.jsx';
 import { Podium, RoundResults, Standings } from '../components/Ranking.jsx';
@@ -45,17 +45,27 @@ export default function Player({ game, timer }) {
     if (res.correct) { guard.current = true; setDoc(null); } else setDoc((d) => d && { ...d, verdict: 'wrong' });
   };
 
+  const leaveRoom = () => { if (window.confirm('Sair da sala? Você poderá entrar novamente com outro apelido.')) game.leave(); };
+  const copyLink = async () => {
+    const link = `${window.location.origin}${window.location.pathname}#/entrar/${v.code}`;
+    try { await navigator.clipboard.writeText(link); game.toast('Link copiado.'); } catch { game.toast(link); }
+  };
+
   if (v.phase === 'lobby') {
     return (
       <Wait icon={<Check size={36} />} title={`Você está na partida, ${me.nick}!`}>
         <p>Aguardando o professor iniciar. A partida ainda não começou.</p>
-        <p className="dh-count-line">{v.count.total} participante{v.count.total === 1 ? '' : 's'} na sala</p>
+        <p className="dh-count-line">{v.count.total} participante{v.count.total === 1 ? '' : 's'} na sala · PIN <b>{v.code}</b></p>
         <ul className="dh-chips">{(v.names || []).map((n) => <li key={n.id} className={n.id === me.id ? 'self' : ''}><Avatar id={n.id} nick={n.nick} av={n.av} size={22} />{n.nick}</li>)}</ul>
+        <div className="dh-row">
+          <button type="button" className="dh-btn ghost" onClick={copyLink}><Copy size={16} /> Copiar link da sala</button>
+          <button type="button" className="dh-btn danger" onClick={() => game.leave()}><LogOut size={16} /> Sair da sala</button>
+        </div>
       </Wait>
     );
   }
-  if (v.phase === 'question') return me.eligible ? <Question v={v} timer={timer} /> : <Wait icon={<Clock size={36} />} title="Próxima rodada"><p>Você entrou com a partida em andamento e jogará a partir do próximo nível. Seus pontos começam do zero, sem retroativos.</p></Wait>;
-  if (v.phase === 'countdown') return me.eligible ? <Countdown v={v} timer={timer} /> : <Wait icon={<Clock size={36} />} title="Próxima rodada"><p>Você entrou com a partida em andamento e jogará a partir do próximo nível. Seus pontos começam do zero, sem retroativos.</p></Wait>;
+  if (v.phase === 'question') return me.eligible ? <Question v={v} timer={timer} game={game} /> : <Wait icon={<Clock size={36} />} title="Próxima rodada"><p>Você entrou com a partida em andamento e jogará a partir do próximo nível. Seus pontos começam do zero, sem retroativos.</p><div className="dh-row"><button type="button" className="dh-btn danger" onClick={() => game.leave()}><LogOut size={16} /> Sair da sala</button></div></Wait>;
+  if (v.phase === 'countdown') return me.eligible ? <Countdown v={v} timer={timer} game={game} /> : <Wait icon={<Clock size={36} />} title="Próxima rodada"><p>Você entrou com a partida em andamento e jogará a partir do próximo nível. Seus pontos começam do zero, sem retroativos.</p><div className="dh-row"><button type="button" className="dh-btn danger" onClick={() => game.leave()}><LogOut size={16} /> Sair da sala</button></div></Wait>;
   if (v.phase === 'finished') {
     return (
       <main className="dh-stage final">
@@ -77,12 +87,13 @@ export default function Player({ game, timer }) {
         <section className="dh-panel dh-leaderboard-panel"><div className="dh-leaderboard-title"><div><h2>Placar geral</h2><p>Classificação acumulada após a rodada {v.level}. As setas mostram quem subiu ou desceu.</p></div><span className="dh-live-pill">Atualizado</span></div><Standings rows={v.standings} meId={me.id} animate showMovement /></section>
         <p className="dh-tip"><strong>Para fixar:</strong> {v.tip}</p>
         <p className="dh-muted center">Aguardando o professor avançar para o próximo nível…</p>
+        <div className="dh-row"><button type="button" className="dh-btn danger" onClick={() => game.leave()}><LogOut size={16} /> Sair da sala</button></div>
       </main>
     );
   }
 
   // playing | paused
-  if (!me.eligible) return <Wait icon={<Clock size={36} />} title="Aguarde a próxima rodada"><p>Você entrou com a rodada em andamento. Poderá jogar a partir do próximo nível, sem pontos retroativos.</p></Wait>;
+  if (!me.eligible) return <Wait icon={<Clock size={36} />} title="Aguarde a próxima rodada"><p>Você entrou com a rodada em andamento. Poderá jogar a partir do próximo nível, sem pontos retroativos.</p><div className="dh-row"><button type="button" className="dh-btn danger" onClick={() => game.leave()}><LogOut size={16} /> Sair da sala</button></div></Wait>;
   if (me.result) return (
     <main className="dh-stage"><Result v={v} />
       <p className="dh-muted center">Aguardando os demais jogadores ou o professor… ({v.progress.found}/{v.progress.of} já encontraram)</p>
@@ -98,6 +109,7 @@ export default function Player({ game, timer }) {
           <span className={`dh-chip ${timer.remainingMs < 15000 ? 'low' : ''}`} role="timer" aria-label="Tempo restante" title="Tempo restante"><Hourglass size={16} />{fmtClock(timer.remainingMs)}</span>
           <span className="dh-chip" aria-label="Seu tempo de procura" title="Seu tempo de procura"><Clock size={16} />{fmtSeconds(timer.elapsedMs)}</span>
           <span className={`dh-chip err ${me.errors ? 'has' : ''}`} aria-label={`${me.errors} erros`} title="Erros"><CircleAlert size={16} />{me.errors}</span>
+          <button type="button" className="dh-btn ghost" onClick={leaveRoom} aria-label="Sair da sala"><LogOut size={16} /> Sair</button>
         </div>
       </header>
       {game.tree?.level === v.level

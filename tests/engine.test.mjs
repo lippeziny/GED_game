@@ -328,3 +328,32 @@ test('piso de pontos para quem concluiu mesmo com muitos erros', () => {
   ids.slice(0, 30).forEach((id) => s.eng.openDoc(s.room.code, a.player.id, a.token, id));
   assert.equal(s.eng.openDoc(s.room.code, a.player.id, a.token, s.target()).result.points, 100);
 });
+
+test('sair da sala: jogador sai do lobby, pode voltar com o mesmo apelido e a sessão antiga não restaura', () => {
+  const s = setup(); const a = s.join('Ana'); const b = s.join('Beto');
+  assert.equal(s.eng.leaveRoom(s.room.code, a.player.id, a.token).ok, true);
+  assert.equal(s.eng.hostView(s.room).players.length, 1);
+  assert.equal(s.eng.standings(s.room).length, 1);
+  assert.equal(s.eng.resumePlayer(s.room.code, a.player.id, a.token).code, 'auth');
+  assert.equal(s.eng.leaveRoom(s.room.code, a.player.id, a.token).code, 'auth');
+  const again = s.eng.joinRoom(s.room.code, 'Ana'); assert.ok(again.ok, again.error); // apelido liberado
+  assert.equal(s.eng.leaveRoom(s.room.code, b.player.id, 'token-errado').code, 'auth');
+});
+
+test('sair da sala no meio da rodada: libera a rodada e ela termina quando os demais acham', () => {
+  const s = setup(); const a = s.join('Ana'); const b = s.join('Beto'); s.go(); s.advance(1000);
+  assert.equal(s.eng.leaveRoom(s.room.code, a.player.id, a.token).ok, true);
+  assert.equal(s.eng.openDoc(s.room.code, b.player.id, b.token, s.target()).result.points, 1000);
+  assert.equal(s.room.phase, 'roundEnd', 'rodada encerrou sem esperar quem saiu');
+  assert.equal(s.eng.standings(s.room).length, 1);
+});
+
+test('encerrar a sala: professor fecha, ninguém mais entra nem restaura a sessão', () => {
+  const s = setup(); const a = s.join('Ana');
+  assert.equal(s.eng.host(s.room.code, s.hostToken, 'close').ok, true);
+  assert.equal(s.room.phase, 'closed');
+  assert.equal(s.eng.joinRoom(s.room.code, 'Beto').code, 'not_found');
+  assert.equal(s.eng.resumePlayer(s.room.code, a.player.id, a.token).code, 'not_found');
+  assert.equal(s.eng.resumeHost(s.room.code, s.hostToken).code, 'not_found');
+  assert.equal(s.eng.host(s.room.code, s.hostToken, 'close').code, 'not_found');
+});

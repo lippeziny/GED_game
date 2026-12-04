@@ -1,4 +1,4 @@
-# Drive Hunt GED — v1.7
+# Drive Hunt GED — v1.8
 
 Jogo educacional multiplayer de Gestão Eletrônica de Documentos. O professor cria a partida (PIN + link + QR Code), os alunos entram pelo celular e disputam de **1 a 10 rodadas** na mesma sessão (10 por padrão), localizando um documento-alvo **navegando manualmente** pelas pastas de uma empresa fictícia (não existe busca). Cada partida sorteia um conjunto diferente de documentos e apresenta desafios em formato de **situação-problema**, com contexto de trabalho e pistas de classificação.
 
@@ -13,7 +13,7 @@ Jogo educacional multiplayer de Gestão Eletrônica de Documentos. O professor c
 - **Pódio final** inspirado no croqui do projeto: três quadros com a foto de cada jogador (1º ao centro, mais alto), apelido, pontos, níveis concluídos, erros e tempo total.
 - **Foto do jogador (opcional):** na tela inicial o jogador busca uma imagem na web (Openverse, licenças Creative Commons, sem chave de API) ou envia/tira uma foto, e **recorta** em tela (arrastar, pinça/roda/controle de zoom, girar 90°, setas e +/− no teclado). A busca e as miniaturas passam pelo nosso servidor (`/api/imagens`, `/api/imagem`), o que permite o recorte no navegador e mantém a lista de hosts fixa. A foto vai com 256×256 px (JPEG, até ~45 KB) e é validada no servidor; só um selo viaja nas atualizações da sala e a imagem é servida em `/api/avatar/:sala/:jogador`.
 - **Resultados em CSV:** na tela final o professor baixa a planilha (posição, pontos, erros, tempo e pontos/tempo/erros de cada nível; abre direto no Excel).
-- **Temas:** Lavanda, Oceano, Menta, Pôr do sol e Noite (botão de acessibilidade no topo), com visual suave e vidro fosco na barra; funciona junto com alto contraste e tamanho de texto.
+- **Temas:** AMOLED (preto verdadeiro, cores foscas — tema padrão), Fosco claro, Lavanda, Oceano, Menta, Pôr do sol e Noite (botão de tema no topo); funciona junto com alto contraste e tamanho de texto. A barra do topo é fixa, com vidro fosco.
 - **Servidor é a autoridade:** tempo, validação do alvo, pontos e ranking. O cliente nunca recebe qual arquivo é o alvo; só envia o id do arquivo aberto.
 
 ## Modo teste com bots (sandbox)
@@ -47,6 +47,13 @@ tests/   engine.test.mjs · sockets.test.mjs · bots.test.mjs · parsePoints.tes
 - Instância única: o estado vive em um processo. Para escalar horizontalmente seria necessário Redis adapter + banco.
 - Front em outro domínio: defina `CLIENT_ORIGIN` e aponte o cliente ao servidor (hoje ele usa a mesma origem).
 
+## Novidades da v1.8
+- **Busca de foto de perfil corrigida:** a busca do Openverse sempre falhava porque pedia `page_size=24` e a API anônima só aceita até 20 (devolvia 401). Agora pede 20 por página e, se o Openverse falhar, o Wikimedia Commons entra como reserva.
+- **Temas novos:** AMOLED (fundo preto de verdade, cores foscas e suaves) e Fosco claro (tons claros e suaves); o AMOLED é o tema padrão. Barra do topo fixa com vidro fosco.
+- **Sair da sala:** jogador tem o botão “Sair da sala” no lobby, na leitura, na contagem, durante a busca, no resultado da rodada e no pódio. O professor tem “Encerrar sala” no lobby e “Criar nova partida” no pódio final. Quem sai é removido da rodada (ela não fica presa esperando) e pode voltar com o mesmo apelido; a sessão antiga não é restaurada.
+- **Novidades úteis:** painel “Como jogar” na tela inicial; PIN e link da sala também para o jogador no lobby; “Copiar PIN” no lobby do professor.
+- Testes: 54 testes (`npm test`), todos passando, e o `scripts/e2e.mjs` agora cobre sair/fechar sala e a busca real de imagens.
+
 ## Novidades da v1.7
 - Modo teste com bots ligado de ponta a ponta: botão na tela inicial, painel do professor com o que cada bot está fazendo, relatório de simulação no navegador e no terminal (`npm run simular`), bots entram, jogam, desistem e voltam após reinício.
 - **Correção de pontuação:** sem `PONTOS_POR_COLOCACAO` definida, todo mundo ganhava 100 pontos por rodada, não importando a colocação (a tabela virava `[0]`); agora o padrão 1000/900/800/700/600 vale de verdade.
@@ -68,5 +75,5 @@ tests/   engine.test.mjs · sockets.test.mjs · bots.test.mjs · parsePoints.tes
 Identidade vinculada ao socket (token do professor/jogador nunca vem do payload após a autenticação), comparação de tokens em tempo constante, validação de tipo/tamanho de todo evento, limite de eventos por socket, limite de tentativas inválidas de PIN/retomada e de criação de salas por IP, isolamento por sala, uma conclusão por jogador por nível, bloqueio de pontos retroativos.
 
 ## O que foi testado
-`npm test` (48 testes, todos passando, incluindo o modo teste com bots, a pausa durante a leitura e a desistência de bot no meio da rodada). `npm run simular` gera o relatório de 10 níveis no terminal. `scripts/e2e.mjs` testa o servidor de verdade (com o pacote real `socket.io`): cria uma sala de teste, entra um humano, pausa e retoma durante a leitura, abre documento errado e depois o alvo, confere pontos e ranking e avança de nível — rode com o servidor no ar (`PORT=3100 node scripts/e2e.mjs`). O build Vite (`npm run build`) e o `/health` com `buildReady: true` foram verificados em produção local.
-**Ainda não verificado:** a busca real no Openverse (o ambiente de teste não tem internet; o código foi testado com respostas simuladas e os endpoints de miniatura/Wikimedia seguem a documentação pública dos provedores, que pode mudar ou limitar requisições); visual dos ícones reais e de QR Code legível por câmera de celular, teste em celular de verdade, publicação na internet (Render).
+`npm test` (54 testes, todos passando, incluindo sair/fechar sala, a correção da busca de imagens, o modo teste com bots, a pausa durante a leitura e a desistência de bot no meio da rodada). `npm run simular` gera o relatório de 10 níveis no terminal. `scripts/e2e.mjs` testa o servidor de verdade (com o pacote real `socket.io`): cria uma sala de teste, entra um humano, pausa e retoma durante a leitura, abre documento errado e depois o alvo, confere pontos e ranking, avança de nível, testa sair/fechar sala e a busca real de imagens — rode com o servidor no ar (`PORT=3100 node scripts/e2e.mjs`). O build Vite (`npm run build`) e o `/health` com `buildReady: true` foram verificados em produção local.
+**Ainda não verificado:** visual dos ícones reais e de QR Code legível por câmera de celular, teste em celular de verdade, publicação na internet (Render).
