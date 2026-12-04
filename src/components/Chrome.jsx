@@ -2,9 +2,9 @@ import { useEffect, useState } from 'react';
 import { Contrast, Maximize2, Menu, Minus, Palette, Plus, X, Zap } from 'lucide-react';
 
 const KEY = 'drive-hunt-ged.a11y';
-export const THEMES = [['lavanda', 'Lavanda', '#6d5df0'], ['oceano', 'Oceano', '#0f86c9'], ['menta', 'Menta', '#14996f'], ['por-do-sol', 'Pôr do sol', '#e5566d'], ['noite', 'Noite', '#1e1b30']];
+export const THEMES = [['amoled', 'AMOLED', '#000000'], ['fosco', 'Fosco claro', '#e8e2d9'], ['lavanda', 'Lavanda', '#6d5df0'], ['oceano', 'Oceano', '#0f86c9'], ['menta', 'Menta', '#14996f'], ['por-do-sol', 'Pôr do sol', '#e5566d'], ['noite', 'Noite', '#1e1b30']];
 export function useA11y() {
-  const base = { scale: 1, contrast: false, calm: false, big: false, theme: 'lavanda' };
+  const base = { scale: 1, contrast: false, calm: false, big: false, theme: 'amoled' };
   const [s, setS] = useState(() => { try { return { ...base, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { return base; } });
   useEffect(() => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* ignore */ } }, [s]);
   return [s, setS];

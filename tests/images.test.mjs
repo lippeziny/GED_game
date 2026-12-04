@@ -13,15 +13,26 @@ test('busca: Openverse mapeia resultados para URLs do nosso proxy e descarta ids
   assert.ok(r.ok); assert.equal(r.results.length, 1);
   assert.equal(r.results[0].src, `/api/imagem?p=ov&r=${UUID}`); assert.match(r.results[0].credit, /Ana · BY 4.0/);
   assert.ok(called.includes('mature=false')); assert.ok(!called.includes('%3C') && !called.includes('<'));
+  assert.ok(called.includes('page_size=20'), 'Openverse anônimo só aceita page_size até 20 (24 devolvia 401)');
   assert.equal(cleanQuery('  a  <b>  '), 'a b');
   assert.equal((await searchImages('a', { f })).ok, false);
 });
 
 test('busca: falha do provedor vira mensagem amigável; Wikimedia só com host permitido', async () => {
   assert.equal((await searchImages('gato', { f: async () => { throw new Error('rede'); } })).ok, false);
-  const f = async () => resp({ query: { pages: { 1: { pageid: 1, title: 'File:Gato.jpg', imageinfo: [{ thumburl: 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Gato.jpg/500px-Gato.jpg', extmetadata: { LicenseShortName: { value: 'CC BY-SA 4.0' } } }] }, 2: { pageid: 2, title: 'File:Mau.jpg', imageinfo: [{ thumburl: 'https://evil.example/x.jpg' }] } } } });
+  const f = async () => resp({ query: { pages: { 1: { pageid: 1, title: 'File:Gato.jpg', imageinfo: [{ thumburl: 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Gato.jpg/500px-Gato.jpg', extmetadata: { LicenseShortName: { value: 'CC BY-SA 4.0' } } }] }, 2: { pageid: 2, title: 'File:Mau.jpg', imageinfo: [{ thumburl: 'https://evil.example/x.jpg' }] }, 3: { pageid: 3, title: 'File:Gato2.jpg', imageinfo: [{ thumburl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ab/Gato2.jpg/500px-Gato2.jpg', extmetadata: { LicenseShortName: { value: 'CC BY 4.0' } } }] } } } });
   const r = await searchImages('gato', { f, providers: ['wikimedia'] });
-  assert.equal(r.results.length, 1); assert.ok(r.results[0].src.startsWith('/api/imagem?p=wm&r=%2Fwikipedia%2Fcommons%2Fthumb'));
+  assert.equal(r.results.length, 2); assert.ok(r.results[0].src.startsWith('/api/imagem?p=wm&r=%2Fwikipedia%2Fcommons%2Fthumb'));
+  assert.ok(r.results[1].src.startsWith('/api/imagem?p=wm&r=%2Fwikipedia%2Fcommons%2Fthumb'));
+});
+
+test('busca: se o Openverse falha, o Wikimedia entra como reserva', async () => {
+  const f = async (url) => {
+    if (url.includes('openverse')) throw new Error('HTTP 401: page_size may not exceed 20 for anonymous requests');
+    return resp({ query: { pages: { 1: { pageid: 1, title: 'File:Gato.jpg', imageinfo: [{ thumburl: 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Gato.jpg/500px-Gato.jpg', extmetadata: { LicenseShortName: { value: 'CC BY-SA 4.0' } } }] } } } });
+  };
+  const r = await searchImages('gato', { f, providers: ['openverse', 'wikimedia'] });
+  assert.ok(r.ok); assert.equal(r.results.length, 1); assert.equal(r.results[0].provider, 'Wikimedia Commons');
 });
 
 test('proxy de miniatura: hosts fixos, tipo e tamanho validados', async () => {

@@ -91,3 +91,26 @@ test('limitação de taxa por socket e entradas malformadas', async () => {
   assert.ok(limited);
   const s2 = io.connect(); for (const bad of [null, 'x', 7, [], { code: {}, nick: [] }]) { const r = await s2.call('player:join', bad); assert.equal(r.ok, false); }
 });
+
+test('sair da sala via evento: jogador sai, apelido é liberado e a sessão não restaura', async () => {
+  const { io, engine } = boot();
+  const host = io.connect(); const { code } = await host.call('host:create', {});
+  const ana = io.connect(); const j = await ana.call('player:join', { code, nick: 'Ana' }); assert.ok(j.ok);
+  const beto = io.connect(); await beto.call('player:join', { code, nick: 'Beto' });
+  await wait();
+  assert.equal((await ana.call('player:leave')).ok, true);
+  assert.equal(engine.getRoom(code).players.filter((p) => !p.removed).length, 1);
+  assert.equal((await ana.call('player:resume', { code, playerId: j.playerId, token: j.token })).code, 'auth');
+  const again = io.connect(); const r = await again.call('player:join', { code, nick: 'Ana' }); assert.ok(r.ok, r.error);
+  await wait(); assert.equal(host.last('state').count.total, 2);
+});
+
+test("evento 'closed' carrega o PIN da sala encerrada", async () => {
+  const { io } = boot();
+  const host = io.connect(); const { code } = await host.call('host:create', {});
+  const p = io.connect(); await p.call('player:join', { code, nick: 'Ana' });
+  await host.call('host:action', { action: 'close' });
+  await wait();
+  assert.equal(p.last('closed'), code);
+  assert.equal(host.last('closed'), code);
+});

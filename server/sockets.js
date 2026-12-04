@@ -48,7 +48,7 @@ export function registerSockets(io, engine, { store, trustProxy = false, log = c
   function broadcast(room) {
     const ids = byRoom.get(room.code); if (!ids) return;
     for (const id of [...ids]) { const s = sockets.get(id); if (s) sendView(s, room); }
-    if (room.phase === 'closed') { for (const id of [...ids]) { const s = sockets.get(id); if (s) { s.emit('closed'); unbind(s); } } byRoom.delete(room.code); }
+    if (room.phase === 'closed') { for (const id of [...ids]) { const s = sockets.get(id); if (s) { s.emit('closed', room.code); unbind(s); } } byRoom.delete(room.code); }
   }
 
   engine.onChange = (room, deletedCode) => {
@@ -163,6 +163,15 @@ export function registerSockets(io, engine, { store, trustProxy = false, log = c
       bind(socket, { role: 'player', code: r.room.code, playerId: r.player.id, token: r.player.token });
       answer(ack, { ok: true, code: r.room.code, view: engine.playerView(r.room, r.player) });
       broadcast(r.room);
+    });
+
+    on('player:leave', (p, ack) => {
+      const d = playerOf(socket);
+      if (!d) return answer(ack, { ok: false, error: 'Você não está em uma sala.', code: 'auth' });
+      const r = engine.leaveRoom(d.code, d.playerId, d.token);
+      if (!r.ok) return answer(ack, r);
+      unbind(socket);
+      answer(ack, { ok: true });
     });
 
     on('doc:open', (p, ack) => {
