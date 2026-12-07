@@ -68,6 +68,14 @@ tests/   engine.test.mjs · sockets.test.mjs · bots.test.mjs · parsePoints.tes
 - Instância única: o estado vive em um processo. Para escalar horizontalmente seria necessário Redis adapter + banco.
 - Front em outro domínio: defina `CLIENT_ORIGIN` e aponte o cliente ao servidor (hoje ele usa a mesma origem).
 
+## Novidades da v2.7 — pastas variadas
+- **Mínimo de 10 arquivos por pasta de tipo** (10 a 21 conforme o nível), em vez de só a cadeia do alvo + 1 ou 2 arquivos. A pasta do alvo agora tem vários outros documentos do mesmo tipo (outras entidades), alguns com data vizinha à do alvo.
+- **Cadeias de versões variáveis:** o documento-alvo tem de 1 a 3 versões (objetivos de comparação exigem 2+; "revisada" exige rascunho → revisão → final). Os demais documentos têm 1 ou 2 versões: rascunho→final, final→final, só rascunho, só revisão ou final único (v1–v4).
+- **Formatos variados:** além de PDF/DOCX/XLSX/PPTX/TXT/CSV, entram JPG (documento digitalizado) e XML (nota eletrônica), escolhidos conforme o tipo documental (planilha para controles, XML para NF-e etc.). No objetivo "PDF" só a versão final é PDF.
+- **Armadilhas reais:** a mesma entidade do alvo aparece em outras pastas (outros assuntos) e nenhuma outra cópia dela existe no assunto do alvo, então a situação nunca fica ambígua.
+- **Identificador por documento:** todas as versões de um documento compartilham o mesmo `docNNNN`, como no GED real; a ordem dos arquivos na pasta é embaralhada.
+- 24 unidades fictícias (antes 8) para suportar pastas maiores no setor de Logística. 57 testes passando; verificação extra de 1500 níveis (150 sementes × 10) sem nenhum alvo ambíguo.
+
 ## Novidades da v1.8
 - **Busca de foto de perfil corrigida:** a busca do Openverse sempre falhava porque pedia `page_size=24` e a API anônima só aceita até 20 (devolvia 401). Agora pede 20 por página e, se o Openverse falhar, o Wikimedia Commons entra como reserva.
 - **Temas novos:** AMOLED (fundo preto de verdade, cores foscas e suaves) e Fosco claro (tons claros e suaves); o AMOLED é o tema padrão. Barra do topo fixa com vidro fosco.

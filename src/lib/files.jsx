@@ -1,8 +1,8 @@
 // Ícones de arquivo e pasta no mesmo desenho: cantos arredondados, dobra no canto e selo do tipo.
-const COLORS = { pdf: '#e5352b', docx: '#1f6bff', xlsx: '#12a05c', pptx: '#f2711c', txt: '#6b7280', csv: '#0ea5a4' };
-const LABEL = { pdf: 'PDF', docx: 'DOC', xlsx: 'XLS', pptx: 'PPT', txt: 'TXT', csv: 'CSV' };
+const COLORS = { pdf: '#e5352b', docx: '#1f6bff', xlsx: '#12a05c', pptx: '#f2711c', txt: '#6b7280', csv: '#0ea5a4', jpg: '#8b5cf6', xml: '#d97706' };
+const LABEL = { pdf: 'PDF', docx: 'DOC', xlsx: 'XLS', pptx: 'PPT', txt: 'TXT', csv: 'CSV', jpg: 'IMG', xml: 'XML' };
 export const fileColor = (ext) => COLORS[ext] || '#64748b';
-export const TYPE_NAME = { pdf: 'Documento PDF', docx: 'Documento do Word', xlsx: 'Planilha do Excel', pptx: 'Apresentação do PowerPoint', txt: 'Documento de texto', csv: 'Arquivo CSV' };
+export const TYPE_NAME = { pdf: 'Documento PDF', docx: 'Documento do Word', xlsx: 'Planilha do Excel', pptx: 'Apresentação do PowerPoint', txt: 'Documento de texto', csv: 'Arquivo CSV', jpg: 'Imagem digitalizada', xml: 'Arquivo XML' };
 
 export function FileGlyph({ ext, size = 40 }) {
   const c = fileColor(ext);

@@ -635,7 +635,8 @@ test('arquivos formam documentos coerentes: sem clones impossíveis e alvo únic
     // O objetivo sorteado é satisfeito só pelo alvo dentro do documento-alvo.
     const target = findById(tree.root, tree.targetId);
     const doc = byDoc.get(`${target.tp}|${target.ref}`);
-    assert.ok(doc.length >= 2, 'o documento-alvo tem cadeia de versões');
+    assert.ok(doc.length >= 1 && doc.length <= 3, 'o documento-alvo tem de 1 a 3 versões');
+    if (tree.objective !== 'latest') assert.ok(doc.length >= 2, 'objetivos de comparação exigem 2+ versões');
     if (tree.objective === 'latest') {
       assert.ok(doc.filter((f) => f.st === '').every((f) => f.md < target.md || (f.md === target.md && Number(f.v) <= Number(target.v))), 'alvo é a final mais atual');
     } else if (tree.objective === 'first') {
@@ -691,4 +692,40 @@ test('código padrão: sala antiga no lobby sem apresentador online é reassumid
   assert.notEqual(claimed.hostToken, first.hostToken);
   // Com host conectado (ou fora do lobby) a opção não é aplicada.
   assert.equal(eng.joinStandard('123456', 'Beto').role, 'player');
+});
+
+test('v2.7: pastas variadas — 10+ arquivos, vários formatos, cadeias de 1 a 3 versões e armadilhas', () => {
+  const lens = new Set(); const extsAll = new Set();
+  for (const level of [1, 4, 7, 10]) {
+    for (const seed of [3, 21, 555]) {
+      const tree = buildLevel(level, seed);
+      const files = [];
+      const walk = (n) => (n.c || []).forEach((c) => { if (c.id) files.push(c); else walk(c); });
+      walk(tree.root);
+      files.forEach((f) => extsAll.add(f.e));
+      // Toda pasta de tipo tem pelo menos 10 arquivos.
+      const small = [];
+      const walkF = (n) => (n.c || []).forEach((c) => { if (c.id) return; const fs = (c.c || []).filter((x) => x.id); if (fs.length && fs.length < 10) small.push(c.n); walkF(c); });
+      walkF(tree.root);
+      assert.deepEqual(small, [], `nível ${level} seed ${seed}: pastas com menos de 10 arquivos`);
+      // A pasta do alvo não é só o documento-alvo: tem outras entidades do mesmo tipo.
+      const loc = locate(tree.root, tree.targetId);
+      const folder = loc.folders[loc.folders.length - 1];
+      const target = loc.file;
+      const sameType = folder.c.filter((f) => f.id && f.tp === target.tp && f.ref !== target.ref);
+      assert.ok(sameType.length >= 4, `pasta do alvo com outros documentos do mesmo tipo (${sameType.length})`);
+      assert.ok(new Set(folder.c.filter((f) => f.id).map((f) => f.e)).size >= 3, 'pasta do alvo com 3+ formatos');
+      // Versões do mesmo documento compartilham o identificador.
+      const byDoc = new Map();
+      files.forEach((f) => { const k = `${f.tp}|${f.ref}`; if (!byDoc.has(k)) byDoc.set(k, new Set()); byDoc.get(k).add(f.docId); });
+      for (const [k, ids] of byDoc) assert.equal(ids.size, 1, `identificador único por documento: ${k}`);
+      // Armadilha: a mesma entidade do alvo aparece em outras pastas (outros assuntos).
+      const elsewhere = files.filter((f) => f.ref === target.ref && f.su !== target.su);
+      assert.ok(elsewhere.length >= 1, 'mesma entidade em outras pastas');
+      assert.ok(!files.some((f) => f.ref === target.ref && f.su === target.su && f.docId !== target.docId), 'nenhum outro documento da entidade no assunto do alvo');
+      lens.add(files.filter((f) => f.ref === target.ref && f.tp === target.tp).length);
+    }
+  }
+  assert.ok(lens.size >= 2, 'o tamanho da cadeia do alvo varia entre partidas');
+  assert.ok(extsAll.size >= 7, `variedade de formatos (${[...extsAll].join(',')})`);
 });
